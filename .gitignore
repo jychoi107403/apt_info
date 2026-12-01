@@ -1,0 +1,27 @@
+# ==========================================
+# 보안 최우선: 민감한 환경변수 및 비밀 키 파일 제외
+# ==========================================
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Python 관련 임시 파일
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+env/
+
+# Node.js / 프론트엔드 빌드 산출물
+node_modules/
+web/dist/
+web/.vite/
+
+# 운영체제 및 에디터 설정 파일
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

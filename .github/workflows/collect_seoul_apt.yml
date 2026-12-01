@@ -1,0 +1,59 @@
+# ============================================================================
+# GitHub Actions 자동 수집 워크플로우
+# 매일 한국 시간 새벽 4시(UTC 19:00)에 자동으로 실행되어
+# 서울 25개 구의 최신 매매/전월세 실거래가를 Supabase에 업데이트합니다.
+# ============================================================================
+name: 서울 아파트 실거래가 매일 자동 수집
+
+on:
+  # 1) 매일 새벽 4시 (KST = UTC + 9) 자동 실행
+  schedule:
+    - cron: "0 19 * * *"
+
+  # 2) GitHub 웹사이트에서 원할 때 직접 'Run workflow' 버튼으로 수동 실행 가능
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "실행 모드 (daily / backfill / apartments)"
+        required: true
+        default: "daily"
+        type: choice
+        options:
+          - daily
+          - backfill
+          - apartments
+      months:
+        description: "backfill 모드일 때 수집할 개월 수"
+        required: false
+        default: "6"
+        type: string
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 1. 저장소 코드 가져오기
+        uses: actions/checkout@v4
+
+      - name: 2. Python 환경 설정
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 3. 필요한 라이브러리 설치
+        run: |
+          pip install --upgrade pip
+          pip install -r collector/requirements.txt
+
+      - name: 4. 서울 아파트 실거래가 수집 실행
+        env:
+          # 아래 4개 비밀 키는 GitHub 저장소의 Settings -> Secrets and variables -> Actions에 등록합니다.
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          DATA_GO_KR_API_KEY: ${{ secrets.DATA_GO_KR_API_KEY }}
+          KAKAO_REST_API_KEY: ${{ secrets.KAKAO_REST_API_KEY }}
+        run: |
+          MODE="${{ github.event.inputs.mode || 'daily' }}"
+          MONTHS="${{ github.event.inputs.months || '6' }}"
+          python collector/main.py --mode "$MODE" --months "$MONTHS"

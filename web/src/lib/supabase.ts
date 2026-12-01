@@ -1,0 +1,90 @@
+/**
+ * supabase.ts
+ * 웹사이트(브라우저)에서 Supabase의 분석용 뷰를 '읽기 전용'으로 조회하는 경량 클라이언트입니다.
+ * 보안상 반드시 공개 키(anon / sb_publishable_)만 사용합니다.
+ */
+
+import type { ApartmentSummary, MonthlyGuComparison } from '../types/apt';
+
+const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
+const SUPABASE_ANON_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
+
+export function isSupabaseConfigured(): boolean {
+  return Boolean(
+    SUPABASE_URL &&
+      SUPABASE_ANON_KEY &&
+      !SUPABASE_ANON_KEY.includes('여기에_')
+  );
+}
+
+function buildHeaders(): HeadersInit {
+  // Supabase 신형 publishable 키(sb_publishable_...)와 구형 anon JWT 키(eyJ...)를 모두 지원합니다.
+  const headers: Record<string, string> = {
+    apikey: SUPABASE_ANON_KEY,
+    'Content-Type': 'application/json',
+  };
+  if (!SUPABASE_ANON_KEY.startsWith('sb_')) {
+    headers['Authorization'] = `Bearer ${SUPABASE_ANON_KEY}`;
+  }
+  return headers;
+}
+
+/**
+ * 단지별 최근 1년 매매·전세 종합 요약 뷰(v_apartment_summary)를 조회합니다.
+ */
+export async function fetchApartmentSummaries(): Promise<ApartmentSummary[]> {
+  if (!isSupabaseConfigured()) {
+    throw new Error('Supabase 환경변수(VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY)가 설정되지 않았습니다.');
+  }
+
+  const allRows: ApartmentSummary[] = [];
+  const pageSize = 1000;
+  let offset = 0;
+
+  // 데이터가 1,000건을 넘을 경우 페이지 단위로 모두 안전하게 불러옵니다.
+  while (true) {
+    const url = new URL(`${SUPABASE_URL}/rest/v1/v_apartment_summary`);
+    url.searchParams.set('select', '*');
+    url.searchParams.set('order', 'sale_count.desc,jeonse_count.desc');
+    url.searchParams.set('limit', String(pageSize));
+    url.searchParams.set('offset', String(offset));
+
+    const resp = await fetch(url.toString(), { headers: buildHeaders() });
+    if (!resp.ok) {
+      const errText = await resp.text();
+      throw new Error(`Supabase 조회 오류 (${resp.status}): ${errText.slice(0, 200)}`);
+    }
+
+    const chunk: ApartmentSummary[] = await resp.json();
+    allRows.push(...chunk);
+
+    if (chunk.length < pageSize || allRows.length >= 5000) {
+      break;
+    }
+    offset += pageSize;
+  }
+
+  return allRows;
+}
+
+/**
+ * 자치구별·월별 매매 vs 전세 비교 뷰(v_monthly_gu_comparison)를 조회합니다.
+ */
+export async function fetchMonthlyGuComparison(): Promise<MonthlyGuComparison[]> {
+  if (!isSupabaseConfigured()) {
+    return [];
+  }
+
+  const url = new URL(`${SUPABASE_URL}/rest/v1/v_monthly_gu_comparison`);
+  url.searchParams.set('select', '*');
+  url.searchParams.set('order', 'year_month.asc');
+  url.searchParams.set('limit', '1000');
+
+  const resp = await fetch(url.toString(), { headers: buildHeaders() });
+  if (!resp.ok) {
+    const errText = await resp.text();
+    throw new Error(`월별 비교 데이터 조회 오류 (${resp.status}): ${errText.slice(0, 200)}`);
+  }
+
+  return resp.json();
+}
