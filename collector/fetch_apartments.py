@@ -237,16 +237,20 @@ def fetch_k_apt_info_for_gu(db: SupabaseRestClient, gu_code: str, gu_name: str) 
     return saved
 
 
-def geocode_address_kakao(query: str) -> tuple[float, float] | None:
+def geocode_address_kakao(
+    query: str,
+    session: requests.Session | None = None,
+) -> tuple[float, float] | None:
     """카카오 로컬 API를 사용해 주소 또는 단지명으로 (위도, 경도)를 조회합니다."""
     if not KAKAO_REST_API_KEY or "여기에_" in KAKAO_REST_API_KEY:
         return None
 
+    client = session or requests
     headers = {"Authorization": f"KakaoAK {KAKAO_REST_API_KEY}"}
 
     # 1차 시도: 정확한 주소 검색
     try:
-        resp = requests.get(
+        resp = client.get(
             KAKAO_ADDRESS_SEARCH_URL,
             headers=headers,
             params={"query": query, "size": 1},
@@ -261,7 +265,7 @@ def geocode_address_kakao(query: str) -> tuple[float, float] | None:
 
     # 2차 시도: 아파트 키워드 검색
     try:
-        resp = requests.get(
+        resp = client.get(
             KAKAO_KEYWORD_SEARCH_URL,
             headers=headers,
             params={"query": query, "size": 1},
@@ -288,9 +292,10 @@ def fill_missing_coordinates(db: SupabaseRestClient, limit: int = 300) -> int:
         print("  ✅ 좌표가 비어 있는 아파트 단지가 없습니다.")
         return 0
 
+    kakao_session = requests.Session()
     updated = 0
     print(f"  🗺️ 카카오 지오코딩 시작: 좌표 미등록 단지 {len(targets)}건")
-    for apt in targets:
+    for idx, apt in enumerate(targets, start=1):
         candidates = []
         if apt.get("road_address"):
             candidates.append(apt["road_address"])
@@ -300,7 +305,7 @@ def fill_missing_coordinates(db: SupabaseRestClient, limit: int = 300) -> int:
 
         coords = None
         for q in candidates:
-            coords = geocode_address_kakao(q)
+            coords = geocode_address_kakao(q, session=kakao_session)
             if coords:
                 break
 
@@ -308,10 +313,75 @@ def fill_missing_coordinates(db: SupabaseRestClient, limit: int = 300) -> int:
             lat, lng = coords
             db.update_apartment_coords(apt["id"], lat, lng)
             updated += 1
-        time.sleep(0.05)
 
+        if idx % 200 == 0:
+            print(f"    ... 지오코딩 진행 중: {idx}/{len(targets)}건 (성공 {updated}건)")
+        time.sleep(0.03)
+
+    kakao_session.close()
     print(f"  ✅ 카카오 지오코딩 완료: {updated}/{len(targets)}건 좌표 저장")
     return updated
+
+
+def fill_all_missing_coordinates(db: SupabaseRestClient) -> int:
+    """
+    좌표가 비어 있는 모든 아파트 단지를 1,000건씩 끝까지 반복하며 카카오 API로 전부 채웁니다.
+    검색 결과가 없는 단지가 무한 반복되지 않도록 시도한 ID를 기억합니다.
+    """
+    if not KAKAO_REST_API_KEY or "여기에_" in KAKAO_REST_API_KEY:
+        print("  ℹ️ KAKAO_REST_API_KEY가 설정되지 않아 좌표 변환을 건너뜁니다.")
+        return 0
+
+    kakao_session = requests.Session()
+    attempted_ids: set[int] = set()
+    total_updated = 0
+    total_processed = 0
+    batch_num = 0
+
+    while True:
+        batch_num += 1
+        targets = db.fetch_apartments_without_coords(limit=1000)
+        fresh_targets = [a for a in targets if a["id"] not in attempted_ids]
+        if not fresh_targets:
+            break
+
+        print(f"\n🗺️ [배치 #{batch_num}] 좌표 미등록 단지 {len(fresh_targets)}건 변환 시작")
+        batch_updated = 0
+        for idx, apt in enumerate(fresh_targets, start=1):
+            attempted_ids.add(apt["id"])
+            total_processed += 1
+
+            candidates = []
+            if apt.get("road_address"):
+                candidates.append(apt["road_address"])
+            if apt.get("jibun"):
+                candidates.append(f"서울특별시 {apt['gu_name']} {apt['dong_name']} {apt['jibun']}")
+            candidates.append(f"서울 {apt['gu_name']} {apt['dong_name']} {apt['apt_name']} 아파트")
+            candidates.append(f"서울 {apt['gu_name']} {apt['dong_name']} {apt['apt_name']}")
+
+            coords = None
+            for q in candidates:
+                coords = geocode_address_kakao(q, session=kakao_session)
+                if coords:
+                    break
+
+            if coords:
+                lat, lng = coords
+                db.update_apartment_coords(apt["id"], lat, lng)
+                batch_updated += 1
+                total_updated += 1
+
+            if idx % 200 == 0:
+                print(f"    ... 진행: {idx}/{len(fresh_targets)} (배치 성공 {batch_updated}건 / 누적 {total_updated}건)")
+            time.sleep(0.025)
+
+        print(f"  ✅ [배치 #{batch_num}] 완료: {batch_updated}/{len(fresh_targets)}건 좌표 저장")
+        # 500건 이상 채웠을 때마다 중간에 한 번씩 요약 뷰를 갱신해 웹사이트에 즉시 반영
+        db.refresh_analytics_views()
+
+    kakao_session.close()
+    print(f"\n🎉 전체 카카오 지오코딩 완료! 총 {total_updated:,}/{total_processed:,}개 단지 좌표 저장")
+    return total_updated
 
 
 def collect_all_seoul_apartments(db: SupabaseRestClient, gu_codes: list[str] | None = None) -> None:

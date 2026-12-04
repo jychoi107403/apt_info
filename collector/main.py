@@ -24,7 +24,11 @@ import time
 from datetime import date
 
 from config import SEOUL_GU_CODES, validate_config
-from fetch_apartments import collect_all_seoul_apartments, fill_missing_coordinates
+from fetch_apartments import (
+    collect_all_seoul_apartments,
+    fill_all_missing_coordinates,
+    fill_missing_coordinates,
+)
 from fetch_rents import fetch_rent_trades_month
 from fetch_trades import fetch_sale_trades_month
 from supabase_client import SupabaseRestClient
@@ -137,9 +141,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="서울 아파트 정보 및 실거래가 수집기")
     parser.add_argument(
         "--mode",
-        choices=["status", "test", "daily", "backfill", "apartments"],
+        choices=["status", "test", "daily", "backfill", "apartments", "geocode"],
         default="status",
-        help="실행 모드 선택 (status / test / daily / backfill / apartments)",
+        help="실행 모드 선택 (status / test / daily / backfill / apartments / geocode)",
     )
     parser.add_argument(
         "--months",
@@ -201,6 +205,11 @@ def main() -> None:
 
     elif args.mode == "apartments":
         collect_all_seoul_apartments(db)
+        db.refresh_analytics_views()
+        print_status(db)
+
+    elif args.mode == "geocode":
+        fill_all_missing_coordinates(db)
         db.refresh_analytics_views()
         print_status(db)
 

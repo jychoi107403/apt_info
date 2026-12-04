@@ -58,7 +58,7 @@ export async function fetchApartmentSummaries(): Promise<ApartmentSummary[]> {
     const chunk: ApartmentSummary[] = await resp.json();
     allRows.push(...chunk);
 
-    if (chunk.length < pageSize || allRows.length >= 5000) {
+    if (chunk.length < pageSize || allRows.length >= 15000) {
       break;
     }
     offset += pageSize;
