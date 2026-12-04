@@ -181,6 +181,7 @@ def main() -> None:
         print(f"🤖 [일일 자동 수집 모드] 대상 연월: {', '.join(ymds)}")
         collect_trades_and_rents(db, gu_codes=list(SEOUL_GU_CODES.keys()), ymds=ymds)
         fill_missing_coordinates(db, limit=200)
+        db.refresh_analytics_views()
 
     elif args.mode == "backfill":
         ymds = get_ymds_from(args.months, start_ym=args.start_ym)
@@ -195,10 +196,12 @@ def main() -> None:
             max_mb=args.max_mb if args.max_mb > 0 else None,
         )
         fill_missing_coordinates(db, limit=500)
+        db.refresh_analytics_views()
         print_status(db)
 
     elif args.mode == "apartments":
         collect_all_seoul_apartments(db)
+        db.refresh_analytics_views()
         print_status(db)
 
 

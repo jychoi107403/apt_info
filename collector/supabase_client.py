@@ -250,3 +250,12 @@ class SupabaseRestClient:
             "rent_newest": rent_newest,
             "estimated_mb": round(estimated_mb, 1),
         }
+
+    def refresh_analytics_views(self) -> None:
+        """수집 완료 후 웹사이트용 초고속 요약 테이블(Materialized View)을 최신 데이터로 갱신합니다."""
+        url = f"{self.base_url}/rpc/refresh_analytics_views"
+        resp = self._request_with_retry("POST", url, json={}, timeout=60)
+        if resp.ok:
+            print("  ⚡ 웹사이트용 분석 요약 뷰(Materialized View) 최신화 완료!")
+        else:
+            print(f"  ℹ️ 요약 뷰 갱신 건너뜀 (005 SQL 미적용 시 정상): {resp.status_code}")
