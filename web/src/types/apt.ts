@@ -66,6 +66,33 @@ export interface MonthlyGuHistory {
   jeonse_ratio_pct: number | null;
 }
 
+/**
+ * 개별 아파트 상세 매매 실거래 내역 (sale_trades)
+ */
+export interface SaleTradeRow {
+  id: number;
+  deal_date: string;
+  area_m2: number;
+  deal_amount: number;
+  floor: number | null;
+  deal_type: string | null;
+  is_canceled: boolean;
+}
+
+/**
+ * 개별 아파트 상세 전월세 실거래 내역 (rent_trades)
+ */
+export interface RentTradeRow {
+  id: number;
+  deal_date: string;
+  area_m2: number;
+  deposit: number;
+  monthly_rent: number;
+  rent_type: string;
+  contract_type: string | null;
+  floor: number | null;
+}
+
 export type ViewMode = 'both' | 'sale' | 'jeonse';
 
 export interface FilterState {

@@ -21,6 +21,7 @@ interface SeoulMapProps {
   apartments: ApartmentSummary[];
   selectedApt: ApartmentSummary | null;
   onSelectApt: (apt: ApartmentSummary) => void;
+  onOpenDetail: (apt: ApartmentSummary) => void;
   viewMode: ViewMode;
 }
 
@@ -30,6 +31,7 @@ export function SeoulMap({
   apartments,
   selectedApt,
   onSelectApt,
+  onOpenDetail,
   viewMode,
 }: SeoulMapProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
@@ -267,14 +269,25 @@ export function SeoulMap({
 
   return (
     <div className="flex h-[460px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
         <div className="flex items-center gap-2">
           <MapPin className="h-4 w-4 text-indigo-600" />
           <h2 className="text-sm font-bold text-slate-800">서울 아파트 위치 지도 (클러스터링)</h2>
         </div>
-        <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
-          지도 표시 {mappedCount.toLocaleString()} / {apartments.length.toLocaleString()}단지
-        </span>
+        <div className="flex items-center gap-2">
+          {selectedApt && (
+            <button
+              type="button"
+              onClick={() => onOpenDetail(selectedApt)}
+              className="rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-700"
+            >
+              📈 {selectedApt.apt_name} 상세 추이 보기
+            </button>
+          )}
+          <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
+            지도 표시 {mappedCount.toLocaleString()} / {apartments.length.toLocaleString()}단지
+          </span>
+        </div>
       </div>
 
       <div className="relative flex-1 bg-slate-100">

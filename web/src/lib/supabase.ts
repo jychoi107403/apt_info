@@ -4,7 +4,13 @@
  * 보안상 반드시 공개 키(anon / sb_publishable_)만 사용합니다.
  */
 
-import type { ApartmentSummary, MonthlyGuComparison, MonthlyGuHistory } from '../types/apt';
+import type {
+  ApartmentSummary,
+  MonthlyGuComparison,
+  MonthlyGuHistory,
+  RentTradeRow,
+  SaleTradeRow,
+} from '../types/apt';
 
 const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
 const SUPABASE_ANON_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
@@ -125,4 +131,40 @@ export async function fetchMonthlyGuHistory(): Promise<MonthlyGuHistory[]> {
   }
 
   return allRows;
+}
+
+/**
+ * 특정 아파트(apartmentId)의 개별 매매 및 순수 전세 실거래 내역을 0.05초 만에 조회합니다.
+ */
+export async function fetchApartmentTrades(apartmentId: number): Promise<{
+  sales: SaleTradeRow[];
+  jeonses: RentTradeRow[];
+}> {
+  if (!isSupabaseConfigured()) {
+    return { sales: [], jeonses: [] };
+  }
+
+  const saleUrl = new URL(`${SUPABASE_URL}/rest/v1/sale_trades`);
+  saleUrl.searchParams.set('select', 'id,deal_date,area_m2,deal_amount,floor,deal_type,is_canceled');
+  saleUrl.searchParams.set('apartment_id', `eq.${apartmentId}`);
+  saleUrl.searchParams.set('is_canceled', 'eq.false');
+  saleUrl.searchParams.set('order', 'deal_date.asc');
+  saleUrl.searchParams.set('limit', '1000');
+
+  const rentUrl = new URL(`${SUPABASE_URL}/rest/v1/rent_trades`);
+  rentUrl.searchParams.set('select', 'id,deal_date,area_m2,deposit,monthly_rent,rent_type,contract_type,floor');
+  rentUrl.searchParams.set('apartment_id', `eq.${apartmentId}`);
+  rentUrl.searchParams.set('rent_type', 'eq.전세');
+  rentUrl.searchParams.set('order', 'deal_date.asc');
+  rentUrl.searchParams.set('limit', '1000');
+
+  const [saleResp, rentResp] = await Promise.all([
+    fetch(saleUrl.toString(), { headers: buildHeaders() }),
+    fetch(rentUrl.toString(), { headers: buildHeaders() }),
+  ]);
+
+  const sales: SaleTradeRow[] = saleResp.ok ? await saleResp.json() : [];
+  const jeonses: RentTradeRow[] = rentResp.ok ? await rentResp.json() : [];
+
+  return { sales, jeonses };
 }

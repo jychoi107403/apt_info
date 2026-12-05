@@ -24,6 +24,8 @@ import { SeoulMap } from './components/SeoulMap';
 import { PriceCompareChart } from './components/PriceCompareChart';
 import { RankingTable } from './components/RankingTable';
 import { TrendAnalysisPanel } from './components/TrendAnalysisPanel';
+import { GuLeaderComparison } from './components/GuLeaderComparison';
+import { ApartmentDetailModal } from './components/ApartmentDetailModal';
 
 const INITIAL_FILTERS: FilterState = {
   guName: '전체',
@@ -39,6 +41,7 @@ export default function App() {
   const [historyData, setHistoryData] = useState<MonthlyGuHistory[]>([]);
   const [filters, setFilters] = useState<FilterState>(INITIAL_FILTERS);
   const [selectedApt, setSelectedApt] = useState<ApartmentSummary | null>(null);
+  const [detailApt, setDetailApt] = useState<ApartmentSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -220,12 +223,23 @@ export default function App() {
           viewMode={filters.viewMode}
         />
 
+        {/* 서울 25개 구 대장 아파트 비교 섹션 */}
+        <GuLeaderComparison
+          apartments={apartments}
+          viewMode={filters.viewMode}
+          onOpenDetail={(apt) => {
+            setSelectedApt(apt);
+            setDetailApt(apt);
+          }}
+        />
+
         {/* 지도 + 비교 그래프 (2단 그리드) */}
         <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <SeoulMap
             apartments={filteredApartments}
             selectedApt={selectedApt}
             onSelectApt={setSelectedApt}
+            onOpenDetail={setDetailApt}
             viewMode={filters.viewMode}
           />
           <PriceCompareChart
@@ -236,13 +250,22 @@ export default function App() {
           />
         </section>
 
-        {/* 하단 랭킹 테이블 */}
+        {/* 하단 랭킹 테이블 (클릭 시 지도 이동 + 상세 추이 모달 오픈) */}
         <RankingTable
           apartments={filteredApartments}
           selectedAptId={selectedApt?.id ?? null}
-          onSelectApt={setSelectedApt}
+          onSelectApt={(apt) => {
+            setSelectedApt(apt);
+            setDetailApt(apt);
+          }}
         />
       </main>
+
+      {/* 아파트 클릭 시 열리는 평형별 상세 추이 & 실거래 내역 모달 */}
+      <ApartmentDetailModal
+        apartment={detailApt}
+        onClose={() => setDetailApt(null)}
+      />
     </div>
   );
 }
