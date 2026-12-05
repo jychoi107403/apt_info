@@ -56,7 +56,10 @@ def _fetch_api_xml_items(
             try:
                 resp = session.get(url, params=params, timeout=20)
                 text = resp.text.strip()
-                if "LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR" in text or ">22<" in text:
+                if (
+                    "LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR" in text
+                    or "<returnReasonCode>22</returnReasonCode>" in text
+                ):
                     raise DailyQuotaExceededError(
                         "공공데이터포털 일일 호출 한도에 도달했습니다. 내일 같은 명령어를 실행하면 중단된 달부터 자동으로 이어받습니다!"
                     )

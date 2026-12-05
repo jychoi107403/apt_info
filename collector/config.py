@@ -27,7 +27,10 @@ DATA_GO_KR_API_KEY = _clean_env("DATA_GO_KR_API_KEY")
 KAKAO_REST_API_KEY = _clean_env("KAKAO_REST_API_KEY")
 
 # Cloudflare R2 원천 데이터 레이크 설정 (선택: archive / reprocess 모드에서 사용)
-R2_ENDPOINT_URL = _clean_env("R2_ENDPOINT_URL").rstrip("/")
+_raw_r2_endpoint = _clean_env("R2_ENDPOINT_URL").rstrip("/")
+if _raw_r2_endpoint and not _raw_r2_endpoint.startswith(("http://", "https://")):
+    _raw_r2_endpoint = f"https://{_raw_r2_endpoint}"
+R2_ENDPOINT_URL = _raw_r2_endpoint
 R2_ACCESS_KEY_ID = _clean_env("R2_ACCESS_KEY_ID")
 R2_SECRET_ACCESS_KEY = _clean_env("R2_SECRET_ACCESS_KEY")
 R2_BUCKET_NAME = _clean_env("R2_BUCKET_NAME") or "seoul-apt-raw"
