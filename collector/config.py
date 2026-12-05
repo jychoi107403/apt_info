@@ -26,6 +26,29 @@ SUPABASE_SERVICE_ROLE_KEY = _clean_env("SUPABASE_SERVICE_ROLE_KEY")
 DATA_GO_KR_API_KEY = _clean_env("DATA_GO_KR_API_KEY")
 KAKAO_REST_API_KEY = _clean_env("KAKAO_REST_API_KEY")
 
+# Cloudflare R2 원천 데이터 레이크 설정 (선택: archive / reprocess 모드에서 사용)
+R2_ENDPOINT_URL = _clean_env("R2_ENDPOINT_URL").rstrip("/")
+R2_ACCESS_KEY_ID = _clean_env("R2_ACCESS_KEY_ID")
+R2_SECRET_ACCESS_KEY = _clean_env("R2_SECRET_ACCESS_KEY")
+R2_BUCKET_NAME = _clean_env("R2_BUCKET_NAME") or "seoul-apt-raw"
+
+
+def validate_r2_config() -> None:
+    """Cloudflare R2 접속에 필요한 환경변수가 모두 입력되었는지 검사합니다."""
+    missing = []
+    if not R2_ENDPOINT_URL or "여기에_" in R2_ENDPOINT_URL:
+        missing.append("R2_ENDPOINT_URL")
+    if not R2_ACCESS_KEY_ID or "여기에_" in R2_ACCESS_KEY_ID:
+        missing.append("R2_ACCESS_KEY_ID")
+    if not R2_SECRET_ACCESS_KEY or "여기에_" in R2_SECRET_ACCESS_KEY:
+        missing.append("R2_SECRET_ACCESS_KEY")
+
+    if missing:
+        raise ValueError(
+            f"[R2 설정 오류] 다음 환경변수가 비어 있습니다: {', '.join(missing)}\n"
+            f"collector/.env 파일에 Cloudflare R2 키 3가지를 추가해 주세요."
+        )
+
 
 def validate_config(require_kakao: bool = False) -> None:
     """필수 API 키가 모두 입력되었는지 실행 전에 미리 검사합니다."""

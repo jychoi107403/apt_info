@@ -141,9 +141,26 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="서울 아파트 정보 및 실거래가 수집기")
     parser.add_argument(
         "--mode",
-        choices=["status", "test", "daily", "backfill", "apartments", "geocode"],
+        choices=["status", "test", "daily", "backfill", "apartments", "geocode", "archive", "reprocess"],
         default="status",
-        help="실행 모드 선택 (status / test / daily / backfill / apartments / geocode)",
+        help="실행 모드 선택 (status / test / daily / backfill / apartments / geocode / archive / reprocess)",
+    )
+    parser.add_argument(
+        "--start-year",
+        type=int,
+        default=2016,
+        help="archive / reprocess 모드 시작 연도 (예: 2006)",
+    )
+    parser.add_argument(
+        "--end-year",
+        type=int,
+        default=date.today().year,
+        help="archive / reprocess 모드 종료 연도 (기본값: 올해)",
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="archive 모드에서 R2에 이미 있는 파일도 API로 다시 덮어쓸지 여부",
     )
     parser.add_argument(
         "--months",
@@ -212,6 +229,22 @@ def main() -> None:
         fill_all_missing_coordinates(db)
         db.refresh_analytics_views()
         print_status(db)
+
+    elif args.mode == "archive":
+        from fetch_history_lake import archive_history_to_r2_and_supabase
+        from r2_client import CloudflareR2Client
+
+        r2 = CloudflareR2Client()
+        archive_history_to_r2_and_supabase(
+            db, r2, start_year=args.start_year, end_year=args.end_year, force=args.force
+        )
+
+    elif args.mode == "reprocess":
+        from fetch_history_lake import reprocess_from_r2_only
+        from r2_client import CloudflareR2Client
+
+        r2 = CloudflareR2Client()
+        reprocess_from_r2_only(db, r2, start_year=args.start_year, end_year=args.end_year)
 
 
 if __name__ == "__main__":

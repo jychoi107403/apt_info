@@ -9,6 +9,7 @@ import { Building2, RefreshCw, TrendingUp, Home, Percent, AlertTriangle } from '
 import {
   fetchApartmentSummaries,
   fetchMonthlyGuComparison,
+  fetchMonthlyGuHistory,
   isSupabaseConfigured,
 } from './lib/supabase';
 import {
@@ -16,11 +17,13 @@ import {
   type ApartmentSummary,
   type FilterState,
   type MonthlyGuComparison,
+  type MonthlyGuHistory,
 } from './types/apt';
 import { FilterBar } from './components/FilterBar';
 import { SeoulMap } from './components/SeoulMap';
 import { PriceCompareChart } from './components/PriceCompareChart';
 import { RankingTable } from './components/RankingTable';
+import { TrendAnalysisPanel } from './components/TrendAnalysisPanel';
 
 const INITIAL_FILTERS: FilterState = {
   guName: '전체',
@@ -33,6 +36,7 @@ const INITIAL_FILTERS: FilterState = {
 export default function App() {
   const [apartments, setApartments] = useState<ApartmentSummary[]>([]);
   const [monthlyData, setMonthlyData] = useState<MonthlyGuComparison[]>([]);
+  const [historyData, setHistoryData] = useState<MonthlyGuHistory[]>([]);
   const [filters, setFilters] = useState<FilterState>(INITIAL_FILTERS);
   const [selectedApt, setSelectedApt] = useState<ApartmentSummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -48,12 +52,14 @@ export default function App() {
     setLoading(true);
     setError(null);
     try {
-      const [aptRows, monthRows] = await Promise.all([
+      const [aptRows, monthRows, histRows] = await Promise.all([
         fetchApartmentSummaries(),
         fetchMonthlyGuComparison(),
+        fetchMonthlyGuHistory(),
       ]);
       setApartments(aptRows);
       setMonthlyData(monthRows);
+      setHistoryData(histRows);
     } catch (err) {
       setError(err instanceof Error ? err.message : '데이터를 불러오는 중 오류가 발생했습니다.');
     } finally {
@@ -206,6 +212,13 @@ export default function App() {
             </p>
           </div>
         </section>
+
+        {/* 연도별·월별 가격 상승/하락 정밀 분석 섹션 */}
+        <TrendAnalysisPanel
+          historyData={historyData}
+          selectedGu={filters.guName}
+          viewMode={filters.viewMode}
+        />
 
         {/* 지도 + 비교 그래프 (2단 그리드) */}
         <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">

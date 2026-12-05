@@ -44,6 +44,28 @@ export interface MonthlyGuComparison {
   jeonse_ratio_pct: number | null;
 }
 
+/**
+ * 2006~현재 장기 월별·구별 통계 테이블(monthly_gu_history) 데이터 구조
+ */
+export interface MonthlyGuHistory {
+  gu_code: string;
+  gu_name: string;
+  deal_year: number;
+  deal_month: number;
+  year_month: string; // 예: "2020-07"
+  sale_avg_price: number | null;
+  sale_median_price: number | null;
+  sale_max_price: number | null;
+  sale_min_price: number | null;
+  sale_avg_price_per_m2: number | null;
+  sale_count: number;
+  jeonse_avg_price: number | null;
+  jeonse_median_price: number | null;
+  jeonse_avg_price_per_m2: number | null;
+  jeonse_count: number;
+  jeonse_ratio_pct: number | null;
+}
+
 export type ViewMode = 'both' | 'sale' | 'jeonse';
 
 export interface FilterState {

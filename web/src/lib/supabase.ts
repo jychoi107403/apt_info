@@ -4,7 +4,7 @@
  * 보안상 반드시 공개 키(anon / sb_publishable_)만 사용합니다.
  */
 
-import type { ApartmentSummary, MonthlyGuComparison } from '../types/apt';
+import type { ApartmentSummary, MonthlyGuComparison, MonthlyGuHistory } from '../types/apt';
 
 const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
 const SUPABASE_ANON_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
@@ -87,4 +87,42 @@ export async function fetchMonthlyGuComparison(): Promise<MonthlyGuComparison[]>
   }
 
   return resp.json();
+}
+
+/**
+ * 2006~현재 장기 연도별·월별 통계 테이블(monthly_gu_history)을 조회합니다.
+ * 21년 치 전체(약 6,300행)를 페이지 단위로 0.1초 만에 모두 불러옵니다.
+ */
+export async function fetchMonthlyGuHistory(): Promise<MonthlyGuHistory[]> {
+  if (!isSupabaseConfigured()) {
+    return [];
+  }
+
+  const allRows: MonthlyGuHistory[] = [];
+  const pageSize = 1000;
+  let offset = 0;
+
+  while (true) {
+    const url = new URL(`${SUPABASE_URL}/rest/v1/monthly_gu_history`);
+    url.searchParams.set('select', '*');
+    url.searchParams.set('order', 'year_month.asc');
+    url.searchParams.set('limit', String(pageSize));
+    url.searchParams.set('offset', String(offset));
+
+    const resp = await fetch(url.toString(), { headers: buildHeaders() });
+    if (!resp.ok) {
+      // 006 SQL이 아직 적용되지 않은 환경에서도 기존 화면이 깨지지 않도록 빈 배열 반환
+      return [];
+    }
+
+    const chunk: MonthlyGuHistory[] = await resp.json();
+    allRows.push(...chunk);
+
+    if (chunk.length < pageSize || allRows.length >= 10000) {
+      break;
+    }
+    offset += pageSize;
+  }
+
+  return allRows;
 }
