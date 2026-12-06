@@ -211,3 +211,141 @@ export async function fetchApartmentTrades(apartmentId: number): Promise<{
 
   return { sales, jeonses };
 }
+
+export type AptDetailSortKey =
+  | 'volume_desc'
+  | 'sale_desc'
+  | 'sale_asc'
+  | 'jeonse_desc'
+  | 'ratio_desc'
+  | 'households_desc'
+  | 'newest';
+
+export interface ApartmentSearchParams {
+  guName: string;
+  keyword: string;
+  minSaleEok: string;
+  maxSaleEok: string;
+  minJeonseEok: string;
+  maxJeonseEok: string;
+  minRatio: string;
+  minHouseholds: string;
+  minBuildYear: string;
+  maxBuildYear: string;
+  sortBy: AptDetailSortKey;
+  offset: number;
+  limit?: number;
+}
+
+export interface PagedApartmentResult {
+  items: ApartmentSummary[];
+  totalCount: number;
+  hasMore: boolean;
+}
+
+/**
+ * 「아파트 상세내역」 전용 페이지용 서버 사이드 다중 필터 + 50개 단위 페이징 검색 함수입니다.
+ * 스크롤을 내릴 때마다 offset을 50씩 증가시켜 Supabase에서 가볍게 50건씩만 추가로 받아옵니다.
+ */
+export async function searchApartmentsPaged(
+  params: ApartmentSearchParams
+): Promise<PagedApartmentResult> {
+  if (!isSupabaseConfigured()) {
+    return { items: [], totalCount: 0, hasMore: false };
+  }
+
+  const limit = params.limit ?? 50;
+  const url = new URL(`${SUPABASE_URL}/rest/v1/v_apartment_summary`);
+  url.searchParams.set('select', '*');
+  url.searchParams.set('limit', String(limit));
+  url.searchParams.set('offset', String(params.offset));
+
+  // 1) 자치구 필터
+  if (params.guName && params.guName !== '전체') {
+    url.searchParams.append('gu_name', `eq.${params.guName}`);
+  }
+
+  // 2) 아파트명 / 법정동 / 도로명주소 키워드 검색 (PostgREST 예약 문자 안전 제거)
+  const kw = params.keyword.trim().replace(/[(),*]/g, '');
+  if (kw) {
+    url.searchParams.append(
+      'or',
+      `(apt_name.ilike.*${kw}*,dong_name.ilike.*${kw}*,road_address.ilike.*${kw}*)`
+    );
+  }
+
+  // 3) 매매가 범위 (억 -> 만원 변환)
+  const minSale = Number(params.minSaleEok);
+  if (params.minSaleEok.trim() !== '' && !Number.isNaN(minSale) && minSale > 0) {
+    url.searchParams.append('avg_sale_price', `gte.${Math.round(minSale * 10000)}`);
+  }
+  const maxSale = Number(params.maxSaleEok);
+  if (params.maxSaleEok.trim() !== '' && !Number.isNaN(maxSale) && maxSale > 0) {
+    url.searchParams.append('avg_sale_price', `lte.${Math.round(maxSale * 10000)}`);
+  }
+
+  // 4) 전세가 범위 (억 -> 만원 변환)
+  const minJeonse = Number(params.minJeonseEok);
+  if (params.minJeonseEok.trim() !== '' && !Number.isNaN(minJeonse) && minJeonse > 0) {
+    url.searchParams.append('avg_jeonse_price', `gte.${Math.round(minJeonse * 10000)}`);
+  }
+  const maxJeonse = Number(params.maxJeonseEok);
+  if (params.maxJeonseEok.trim() !== '' && !Number.isNaN(maxJeonse) && maxJeonse > 0) {
+    url.searchParams.append('avg_jeonse_price', `lte.${Math.round(maxJeonse * 10000)}`);
+  }
+
+  // 5) 최소 전세가율 (%)
+  const minRatio = Number(params.minRatio);
+  if (params.minRatio.trim() !== '' && !Number.isNaN(minRatio) && minRatio > 0) {
+    url.searchParams.append('jeonse_ratio_pct', `gte.${minRatio}`);
+  }
+
+  // 6) 최소 세대수
+  const minHh = Number(params.minHouseholds);
+  if (params.minHouseholds.trim() !== '' && !Number.isNaN(minHh) && minHh > 0) {
+    url.searchParams.append('total_households', `gte.${Math.round(minHh)}`);
+  }
+
+  // 7) 건축연도 범위
+  const minYear = Number(params.minBuildYear);
+  if (params.minBuildYear.trim() !== '' && !Number.isNaN(minYear) && minYear > 1900) {
+    url.searchParams.append('build_year', `gte.${Math.round(minYear)}`);
+  }
+  const maxYear = Number(params.maxBuildYear);
+  if (params.maxBuildYear.trim() !== '' && !Number.isNaN(maxYear) && maxYear > 1900) {
+    url.searchParams.append('build_year', `lte.${Math.round(maxYear)}`);
+  }
+
+  // 8) 정렬 기준 (NULL 값은 항상 뒤로 정렬)
+  const orderMap: Record<AptDetailSortKey, string> = {
+    volume_desc: 'sale_count.desc.nullslast,jeonse_count.desc.nullslast,id.asc',
+    sale_desc: 'avg_sale_price.desc.nullslast,id.asc',
+    sale_asc: 'avg_sale_price.asc.nullslast,id.asc',
+    jeonse_desc: 'avg_jeonse_price.desc.nullslast,id.asc',
+    ratio_desc: 'jeonse_ratio_pct.desc.nullslast,id.asc',
+    households_desc: 'total_households.desc.nullslast,id.asc',
+    newest: 'build_year.desc.nullslast,id.asc',
+  };
+  url.searchParams.set('order', orderMap[params.sortBy] || orderMap.volume_desc);
+
+  const resp = await fetch(url.toString(), {
+    headers: buildHeaders({ Prefer: 'count=exact' }),
+  });
+
+  if (!resp.ok) {
+    const errText = await resp.text();
+    throw new Error(`아파트 상세 검색 오류 (${resp.status}): ${errText.slice(0, 180)}`);
+  }
+
+  const items: ApartmentSummary[] = await resp.json();
+  const contentRange = resp.headers.get('Content-Range') || '';
+  const totalStr = contentRange.includes('/') ? contentRange.split('/').pop() : '';
+  const totalCount =
+    totalStr && /^\d+$/.test(totalStr) ? Number(totalStr) : params.offset + items.length;
+
+  return {
+    items,
+    totalCount,
+    hasMore: params.offset + items.length < totalCount,
+  };
+}

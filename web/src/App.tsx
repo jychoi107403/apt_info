@@ -5,7 +5,16 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Building2, RefreshCw, TrendingUp, Home, Percent, AlertTriangle } from 'lucide-react';
+import {
+  Building2,
+  RefreshCw,
+  TrendingUp,
+  Home,
+  Percent,
+  AlertTriangle,
+  LayoutDashboard,
+  ListFilter,
+} from 'lucide-react';
 import {
   fetchDashboardPayload,
   isSupabaseConfigured,
@@ -24,6 +33,9 @@ import { RankingTable } from './components/RankingTable';
 import { TrendAnalysisPanel } from './components/TrendAnalysisPanel';
 import { GuLeaderComparison } from './components/GuLeaderComparison';
 import { ApartmentDetailModal } from './components/ApartmentDetailModal';
+import { ApartmentDetailPage } from './components/ApartmentDetailPage';
+
+type PageTab = 'dashboard' | 'detail_search';
 
 const INITIAL_FILTERS: FilterState = {
   guName: '전체',
@@ -34,6 +46,7 @@ const INITIAL_FILTERS: FilterState = {
 };
 
 export default function App() {
+  const [activeTab, setActiveTab] = useState<PageTab>('dashboard');
   const [apartments, setApartments] = useState<ApartmentSummary[]>([]);
   const [historyData, setHistoryData] = useState<MonthlyGuHistory[]>([]);
   const [filters, setFilters] = useState<FilterState>(INITIAL_FILTERS);
@@ -135,9 +148,9 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 pb-12">
-      {/* 상단 헤더 */}
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3.5 sm:px-6">
+      {/* 상단 헤더 + 페이지 네비게이션 탭 */}
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
               <Building2 className="h-5 w-5" />
@@ -152,19 +165,53 @@ export default function App() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => loadData(true)}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            새로고침
-          </button>
+          <div className="flex items-center gap-2">
+            {/* 페이지 전환 탭 */}
+            <nav className="flex rounded-xl bg-slate-100 p-1">
+              <button
+                type="button"
+                onClick={() => setActiveTab('dashboard')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                  activeTab === 'dashboard'
+                    ? 'bg-white text-indigo-600 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <LayoutDashboard className="h-3.5 w-3.5" />
+                종합 대시보드
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('detail_search')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                  activeTab === 'detail_search'
+                    ? 'bg-white text-indigo-600 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <ListFilter className="h-3.5 w-3.5" />
+                아파트 상세내역
+              </button>
+            </nav>
+
+            <button
+              type="button"
+              onClick={() => loadData(true)}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              새로고침
+            </button>
+          </div>
         </div>
       </header>
 
       <main className="mx-auto max-w-7xl space-y-5 px-4 pt-5 sm:px-6">
+        {activeTab === 'detail_search' ? (
+          <ApartmentDetailPage onOpenDetail={setDetailApt} />
+        ) : (
+          <>
         {/* 에러 / 설정 안내 배너 */}
         {error && (
           <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
@@ -269,6 +316,8 @@ export default function App() {
             setDetailApt(apt);
           }}
         />
+          </>
+        )}
       </main>
 
       {/* 아파트 클릭 시 열리는 평형별 상세 추이 & 실거래 내역 모달 */}
