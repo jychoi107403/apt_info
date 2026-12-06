@@ -7,9 +7,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Building2, RefreshCw, TrendingUp, Home, Percent, AlertTriangle } from 'lucide-react';
 import {
-  fetchApartmentSummaries,
-  fetchMonthlyGuComparison,
-  fetchMonthlyGuHistory,
+  fetchDashboardPayload,
   isSupabaseConfigured,
 } from './lib/supabase';
 import {
@@ -37,7 +35,6 @@ const INITIAL_FILTERS: FilterState = {
 
 export default function App() {
   const [apartments, setApartments] = useState<ApartmentSummary[]>([]);
-  const [monthlyData, setMonthlyData] = useState<MonthlyGuComparison[]>([]);
   const [historyData, setHistoryData] = useState<MonthlyGuHistory[]>([]);
   const [filters, setFilters] = useState<FilterState>(INITIAL_FILTERS);
   const [selectedApt, setSelectedApt] = useState<ApartmentSummary | null>(null);
@@ -45,7 +42,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (bypassCache = false) => {
     if (!isSupabaseConfigured()) {
       setLoading(false);
       setError('web/.env 파일에 VITE_SUPABASE_URL과 VITE_SUPABASE_ANON_KEY를 설정해 주세요.');
@@ -55,14 +52,9 @@ export default function App() {
     setLoading(true);
     setError(null);
     try {
-      const [aptRows, monthRows, histRows] = await Promise.all([
-        fetchApartmentSummaries(),
-        fetchMonthlyGuComparison(),
-        fetchMonthlyGuHistory(),
-      ]);
-      setApartments(aptRows);
-      setMonthlyData(monthRows);
-      setHistoryData(histRows);
+      const payload = await fetchDashboardPayload(bypassCache);
+      setApartments(payload.apartments);
+      setHistoryData(payload.history);
     } catch (err) {
       setError(err instanceof Error ? err.message : '데이터를 불러오는 중 오류가 발생했습니다.');
     } finally {
@@ -70,8 +62,26 @@ export default function App() {
     }
   }, []);
 
+  // 중복 API 호출 제거: historyData를 PriceCompareChart의 월별 추이 형식으로 재사용
+  const monthlyData = useMemo<MonthlyGuComparison[]>(
+    () =>
+      historyData.map((h) => ({
+        gu_code: h.gu_code,
+        gu_name: h.gu_name,
+        deal_year: h.deal_year,
+        deal_month: h.deal_month,
+        year_month: h.year_month,
+        avg_sale_price: h.sale_avg_price,
+        sale_count: h.sale_count,
+        avg_jeonse_price: h.jeonse_avg_price,
+        jeonse_count: h.jeonse_count,
+        jeonse_ratio_pct: h.jeonse_ratio_pct,
+      })),
+    [historyData]
+  );
+
   useEffect(() => {
-    loadData();
+    loadData(false);
   }, [loadData]);
 
   // 사용자가 선택한 필터 조건에 맞는 아파트 목록 계산
@@ -144,7 +154,7 @@ export default function App() {
 
           <button
             type="button"
-            onClick={loadData}
+            onClick={() => loadData(true)}
             disabled={loading}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
           >

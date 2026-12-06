@@ -191,7 +191,8 @@ export function SeoulMap({
     `;
   };
 
-  // 3. 필터링된 아파트 목록이 바뀔 때마다 클러스터러에 전체 마커 갱신 (250개 제한 해제!)
+  // 3. 필터링된 아파트 목록이 바뀔 때마다 비동기 청크(600개씩)로 클러스터러에 등록
+  //    (11,000개 마커를 한꺼번에 생성할 때 발생하는 메인 스레드 프리징을 완전히 제거합니다)
   useEffect(() => {
     if (!sdkReady || !mapRef.current || !clustererRef.current) return;
 
@@ -208,38 +209,61 @@ export function SeoulMap({
     );
     if (mappable.length === 0) return;
 
-    const bounds = new kakao.maps.LatLngBounds();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const markers: any[] = [];
-
-    mappable.forEach((apt) => {
-      const pos = new kakao.maps.LatLng(apt.latitude, apt.longitude);
-      bounds.extend(pos);
-
-      const marker = new kakao.maps.Marker({
-        position: pos,
-        title: apt.apt_name,
-      });
-
-      kakao.maps.event.addListener(marker, 'click', () => {
-        onSelectApt(apt);
-        infoWindowRef.current.setContent(buildInfoContent(apt));
-        infoWindowRef.current.open(map, marker);
-      });
-
-      markers.push(marker);
-      markerMapRef.current.set(apt.id, marker);
-    });
-
-    clusterer.addMarkers(markers);
-
-    // 특정 구나 검색어로 좁혀졌을 때 해당 영역으로 자동 맞춤
+    // 특정 구/검색어로 좁혀졌을 때 즉시 지도 영역을 먼저 맞춤
     if (mappable.length < 3000) {
+      const bounds = new kakao.maps.LatLngBounds();
+      mappable.forEach((apt) => {
+        bounds.extend(new kakao.maps.LatLng(apt.latitude, apt.longitude));
+      });
       map.setBounds(bounds);
     } else {
       map.setCenter(new kakao.maps.LatLng(37.5665, 126.978));
       map.setLevel(8);
     }
+
+    let cancelled = false;
+    let cursor = 0;
+    const chunkSize = 600;
+    let rafId = 0;
+
+    const addNextChunk = () => {
+      if (cancelled) return;
+      const slice = mappable.slice(cursor, cursor + chunkSize);
+      if (slice.length === 0) return;
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const batchMarkers: any[] = [];
+      slice.forEach((apt) => {
+        const pos = new kakao.maps.LatLng(apt.latitude, apt.longitude);
+        const marker = new kakao.maps.Marker({
+          position: pos,
+          title: apt.apt_name,
+        });
+
+        kakao.maps.event.addListener(marker, 'click', () => {
+          onSelectApt(apt);
+          infoWindowRef.current.setContent(buildInfoContent(apt));
+          infoWindowRef.current.open(map, marker);
+        });
+
+        batchMarkers.push(marker);
+        markerMapRef.current.set(apt.id, marker);
+      });
+
+      clusterer.addMarkers(batchMarkers);
+      cursor += chunkSize;
+
+      if (cursor < mappable.length && !cancelled) {
+        rafId = window.requestAnimationFrame(addNextChunk);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(addNextChunk);
+
+    return () => {
+      cancelled = true;
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
   }, [sdkReady, apartments, viewMode]);
 
   // 4. 랭킹 테이블에서 아파트를 클릭했을 때 지도 확대 및 중심 이동 + 팝업 표시
